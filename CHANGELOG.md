@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 - 2026-11-29
+- Fix: jumping to the end of an ad could leave the player black (some ads are stitched into the video). Ads now play
+  muted at 16x until Skip shows up instead.
+
 ## 1.3.0 - 2026-11-29
 - Stop tripping YouTube's ad-block check: watch-page ad slots (player ads, companions, overlays) are no longer
   hidden, since that's what the check looks for. Feed, search and masthead ads still go.
