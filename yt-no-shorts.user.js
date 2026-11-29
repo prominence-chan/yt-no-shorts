@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: No Shorts
 // @namespace    https://github.com/prominence-chan/yt-no-shorts
-// @version      1.3.0
+// @version      1.3.1
 // @description  Hides Shorts and feed ad blocks everywhere on YouTube and fast-forwards video ads. On a Shorts page it hides the player and just says "bruh stop scrolling".
 // @author       prominence-chan
 // @match        https://www.youtube.com/*
@@ -115,9 +115,10 @@
   ['yt-navigate-finish', 'yt-page-data-updated'].forEach(e => window.addEventListener(e, queueSweep, true));
   observe();
 
-  // Video ads: let them load (so nothing looks blocked), then mute, jump to the end and hit Skip as soon as it exists.
+  // Video ads: let them load (so nothing looks blocked), then mute, play them at 16x and hit Skip as soon as it exists.
+  // No seeking: some ads are stitched into the video stream itself, and jumping to the "end" breaks the player.
   const SKIP = '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button';
-  let mutedByUs = false;
+  let mutedByUs = false, spedByUs = false;
   function skipAds() {
     const player = document.querySelector('#movie_player, .html5-video-player');
     const video = player && player.querySelector('video');
@@ -126,13 +127,11 @@
       if (!video.muted) { video.muted = true; mutedByUs = true; }
       const btn = player.querySelector(SKIP);
       if (btn) btn.click();
-      if (isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.3) {
-        video.currentTime = video.duration - 0.1;
-      }
+      if (video.playbackRate !== 16) { video.playbackRate = 16; spedByUs = true; }
       if (video.paused) video.play().catch(() => {});
-    } else if (mutedByUs) {
-      video.muted = false;
-      mutedByUs = false;
+    } else {
+      if (mutedByUs) { video.muted = false; mutedByUs = false; }
+      if (spedByUs) { video.playbackRate = 1; spedByUs = false; }
     }
     // If the "ad blockers aren't allowed" box shows up anyway, close it and keep playing.
     const nag = document.querySelector('ytd-enforcement-message-view-model');
