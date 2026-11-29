@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube: No Shorts
 // @namespace    https://github.com/prominence-chan/yt-no-shorts
-// @version      1.2.0
-// @description  Hides Shorts and ad blocks everywhere on YouTube. On a Shorts page it hides the player and just says "bruh stop scrolling".
+// @version      1.3.0
+// @description  Hides Shorts and feed ad blocks everywhere on YouTube and fast-forwards video ads. On a Shorts page it hides the player and just says "bruh stop scrolling".
 // @author       prominence-chan
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -30,19 +30,17 @@
     yt-tab-shape[tab-title="Shorts"], tp-yt-paper-tab:has(> .tab-content[title="Shorts"]),
     yt-chip-cloud-chip-renderer:has(yt-formatted-string[title="Shorts"]),
     ytm-pivot-bar-item-renderer:has(.pivot-shorts), ytm-reel-item-renderer { display: none !important; }
-    /* Ad blocks: in-feed and search ads, the home masthead, watch-page sidebar / companion / overlay ads, promo
-       banners and the "ads" engagement panel. (Video ads themselves still play: this only removes the boxes.) */
+    /* Ad blocks in feeds and search, the home masthead and promo banners. Watch-page ad slots (player ads,
+       companions, overlays) are left in the page on purpose: hiding those is what YouTube's ad-block check looks for.
+       Video ads are fast-forwarded instead (see skipAds). */
     ytd-ad-slot-renderer, ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer),
     ytd-rich-section-renderer:has(ytd-ad-slot-renderer), ytd-in-feed-ad-layout-renderer, ytd-display-ad-renderer,
     ytd-promoted-sparkles-web-renderer, ytd-promoted-sparkles-text-search-renderer, ytd-promoted-video-renderer,
     ytd-search-pyv-renderer, ytd-video-masthead-ad-v3-renderer, ytd-primetime-promo-renderer, #masthead-ad,
     ytd-banner-promo-renderer, ytd-statement-banner-renderer, ytd-brand-video-singleton-renderer,
-    ytd-brand-video-shelf-renderer, ytd-companion-slot-renderer, ytd-action-companion-ad-renderer,
-    ytd-player-legacy-desktop-watch-ads-renderer, #player-ads, #panels > ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
-    ytd-item-section-renderer:has(> #contents > ytd-ad-slot-renderer:only-child),
-    .ytp-ad-overlay-container, .ytp-ad-overlay-slot, .ytp-ad-image-overlay, .ytp-featured-product,
+    ytd-brand-video-shelf-renderer, ytd-item-section-renderer:has(> #contents > ytd-ad-slot-renderer:only-child),
     ad-slot-renderer, ytm-rich-item-renderer:has(ad-slot-renderer), ytm-promoted-sparkles-web-renderer,
-    ytm-promoted-video-renderer, ytm-companion-ad-renderer, ytm-companion-slot { display: none !important; }
+    ytm-promoted-video-renderer { display: none !important; }
     html.no-shorts-page ytd-shorts, html.no-shorts-page ytd-page-manager > ytd-shorts,
     html.no-shorts-page #shorts-container, html.no-shorts-page ytm-reel-watch-player { display: none !important; }
     #bruh-stop-scrolling {
@@ -116,4 +114,35 @@
   }
   ['yt-navigate-finish', 'yt-page-data-updated'].forEach(e => window.addEventListener(e, queueSweep, true));
   observe();
+
+  // Video ads: let them load (so nothing looks blocked), then mute, jump to the end and hit Skip as soon as it exists.
+  const SKIP = '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button';
+  let mutedByUs = false;
+  function skipAds() {
+    const player = document.querySelector('#movie_player, .html5-video-player');
+    const video = player && player.querySelector('video');
+    if (!video) return;
+    if (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')) {
+      if (!video.muted) { video.muted = true; mutedByUs = true; }
+      const btn = player.querySelector(SKIP);
+      if (btn) btn.click();
+      if (isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.3) {
+        video.currentTime = video.duration - 0.1;
+      }
+      if (video.paused) video.play().catch(() => {});
+    } else if (mutedByUs) {
+      video.muted = false;
+      mutedByUs = false;
+    }
+    // If the "ad blockers aren't allowed" box shows up anyway, close it and keep playing.
+    const nag = document.querySelector('ytd-enforcement-message-view-model');
+    if (nag) {
+      const dialog = nag.closest('tp-yt-paper-dialog, ytd-popup-container > *');
+      (dialog || nag).remove();
+      document.querySelectorAll('tp-yt-iron-overlay-backdrop').forEach(b => b.remove());
+      document.body && document.body.style.removeProperty('overflow');
+      if (!player.classList.contains('ad-showing') && video.paused) video.play().catch(() => {});
+    }
+  }
+  setInterval(skipAds, 250);
 })();
